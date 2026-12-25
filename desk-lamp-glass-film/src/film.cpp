@@ -29,7 +29,7 @@ struct World{Lamp A;V bal{1,1,1};vector<V>ca;std::string key;
     #pragma omp parallel
     {auto&L=loc[omp_get_thread_num()];L.assign((size_t)CG*CG,V(0));
      #pragma omp for schedule(dynamic,4096)
-     for(size_t i=0;i<N;i++){Rng g{(uint32_t)i,seed};float a,b,e,f;g.get(a,b);g.get(e,f);float z=1-2*a,r=sqrtf(std::max(0.f,1-z*z));V n(r*cosf(2*PI*b),z,r*sinf(2*PI*b));M fr=alongY(V(0),n,V(.31f,.2f,.9f));float q=sqrtf(e);V d=norm(fr.c0*(q*cosf(2*PI*f))+fr.c2*(q*sinf(2*PI*f))+n*sqrtf(1-e));V o=S.bulb+n*S.rb;float l=(i+.5f)*.6180339887f;l-=floorf(l);V be=S.brass?V(1):spec(l);float io=ior(l);
+     for(size_t i=0;i<N;i++){Rng g{(uint32_t)i,seed};float a,b,e,f;g.get(a,b);g.get(e,f);float z=1-2*a,r=sqrtf(std::max(0.f,1-z*z));V n(r*cosf(2*PI*b),z,r*sinf(2*PI*b));M fr=alongY(V(0),n,V(.31f,.2f,.9f));float q=sqrtf(e);V d=norm(fr.c0*(q*cosf(2*PI*f))+fr.c2*(q*sinf(2*PI*f))+n*sqrtf(1-e));V o=S.bulb+n*S.rb;double ld=(i+.5)*.6180339887498949;float l=(float)(ld-floor(ld));V be=S.brass?V(1):spec(l);float io=ior(l);
        for(int k=0;k<16;k++){H2 h;bool hit=trace(S,o,d,h);float tf=d.y<-1e-5f?-o.y/d.y:1e30f;
          if(tf<(hit?h.t:1e30f)){V P=o+d*tf-CC;float x=(P.x/CS+.5f)*CG,y=(P.z/CS+.5f)*CG;if(x>=0&&y>=0&&x<CG&&y<CG)L[(size_t)((int)y)*CG+(int)x]+=be;break;}
          if(!hit)break;SP s;surf(h,o,d,s);if(s.mat==FIL||s.mat==GLOBE||s.mat==CORE){o=s.P+d*3e-6f;continue;}
@@ -41,7 +41,7 @@ struct World{Lamp A;V bal{1,1,1};vector<V>ca;std::string key;
     #pragma omp parallel for
     for(int i=0;i<CG*CG;i++){V s(0);for(auto&l:loc)s+=l[i];ca[i]=s*k;}
     // gentle blur, wider where there are few photons
-    for(int ps=0;ps<(S.brass||S.x==0?2:8);ps++){int ax=ps&1,sp=1<<(ps/2);vector<V>t(ca.size());
+    for(int ps=0;ps<(S.brass?4:8);ps++){int ax=ps&1,sp=1<<(ps/2);vector<V>t(ca.size());
       #pragma omp parallel for
       for(int y=0;y<CG;y++)for(int x=0;x<CG;x++){V s(0);float w=0;for(int j=-3;j<=3;j++){int X=ax?x:x+j*sp,Y=ax?y+j*sp:y;if(X<0||Y<0||X>=CG||Y>=CG)continue;float q=expf(-j*j*.32f);s+=ca[(size_t)Y*CG+X]*q;w+=q;}t[(size_t)y*CG+x]=s/w;}ca.swap(t);}}
   V floorE(V P)const{if(ca.empty())return V(0);V q=P-CC;float x=(q.x/CS+.5f)*CG-.5f,y=(q.z/CS+.5f)*CG-.5f;if(x<1||y<1||x>=CG-2||y>=CG-2)return V(0);int i=(int)x,j=(int)y;x-=i;y-=j;const V*c=&ca[(size_t)j*CG+i];return mix(mix(c[0],c[1],x),mix(c[CG],c[CG+1],x),y);}
