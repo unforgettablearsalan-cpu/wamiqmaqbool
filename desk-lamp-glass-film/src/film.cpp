@@ -46,20 +46,20 @@ struct World{Lamp A;V bal{1,1,1};vector<V>ca;std::string key;
       for(int y=0;y<CG;y++)for(int x=0;x<CG;x++){V s(0);float w=0;for(int j=-3;j<=3;j++){int X=ax?x:x+j*sp,Y=ax?y+j*sp:y;if(X<0||Y<0||X>=CG||Y>=CG)continue;float q=expf(-j*j*.32f);s+=ca[(size_t)Y*CG+X]*q;w+=q;}t[(size_t)y*CG+x]=s/w;}ca.swap(t);}}
   V floorE(V P)const{if(ca.empty())return V(0);V q=P-CC;float x=(q.x/CS+.5f)*CG-.5f,y=(q.z/CS+.5f)*CG-.5f;if(x<1||y<1||x>=CG-2||y>=CG-2)return V(0);int i=(int)x,j=(int)y;x-=i;y-=j;const V*c=&ca[(size_t)j*CG+i];return mix(mix(c[0],c[1],x),mix(c[CG],c[CG+1],x),y);}
   static V bg(const State&S,V d){float c=dot(d,S.bgd);float a=acosf(clampf(c,-1,1))/S.bgw;return V(.97f,.99f,1.05f)*(S.bgl*expf(-a*a));}
-  static V env(const State&S,V o,V d){return bg(S,d)+cards(S,o,d,1e30f);}
-  static V cards(const State&S,V o,V d,float tm){V L(0);for(auto&r:S.li){float c=dot(d,r.n);if(c>=-1e-4f)continue;float t=dot(r.c-o,r.n)/c;if(t<=0||t>=tm)continue;V q=o+d*t-r.c;float a=fabsf(dot(q,r.u))/dot(r.u,r.u),b=fabsf(dot(q,r.v))/dot(r.v,r.v);if(a>=1||b>=1)continue;L+=r.L*(sstep(1,1-r.soft,a)*sstep(1,1-r.soft*.6f,b));}return L;}
+  static V env(const State&S,V o,V d,float pb=0){return bg(S,d)+cards(S,o,d,1e30f,pb);}
+  static V cards(const State&S,V o,V d,float tm,float pb=0){V L(0);for(auto&r:S.li){float c=dot(d,r.n);if(c>=-1e-4f)continue;float t=dot(r.c-o,r.n)/c;if(t<=0||t>=tm)continue;V q=o+d*t-r.c;float a=fabsf(dot(q,r.u))/dot(r.u,r.u),b=fabsf(dot(q,r.v))/dot(r.v,r.v);if(a>=1||b>=1)continue;float w=1;if(pb>0){float pl=t*t/(-c*4*len(r.u)*len(r.v));w=pb*pb/(pb*pb+pl*pl);}L+=r.L*(w*sstep(1,1-r.soft,a)*sstep(1,1-r.soft*.6f,b));}return L;}
   V core(const State&S,float u)const{float x=u-S.pulse;V L=WARM*(.012f+S.idle);if(x<0)L+=WARM*(3.4f*expf(x/.030f)+.62f*expf(x/.35f));L+=WHITE*(34.f*expf(-x*x/(2*.0032f*.0032f)));return L;}
   // one camera path. al/no: guide images for the denoiser
   void path(const State&S,V o,V d,Rng&g,float lam,float pixa,V&out,V&al,V&no)const{
-    struct B{V o,d,be;bool sp=false;bool rough;float pdf;int dep,rb;float dist;bool in,main;}st[8];int sp=0;{B z;z.o=o;z.d=d;z.be=V(1);z.rough=false;z.pdf=0;z.dep=0;z.rb=0;z.dist=0;z.in=false;z.main=true;st[sp++]=z;}float io=ior(lam);V sw=spec(lam)*bal,sw_=sw;bool first=true;out=V(0);al=V(0);no=V(0);bool gotN=false;
+    struct B{V o,d,be;bool sp=false;float np=0;bool rough;float pdf;int dep,rb;float dist;bool in,main;}st[8];int sp=0;{B z;z.o=o;z.d=d;z.be=V(1);z.rough=false;z.pdf=0;z.dep=0;z.rb=0;z.dist=0;z.in=false;z.main=true;st[sp++]=z;}float io=ior(lam);V sw=spec(lam)*bal,sw_=sw;bool first=true;out=V(0);al=V(0);no=V(0);bool gotN=false;
     const float LEB=S.brass?95.f:70.f;
     while(sp){B b=st[--sp];bool isFirst=first;first=false;
       for(;b.dep<13;b.dep++){H2 h;bool hit=trace(S,b.o,b.d,h);float th=hit?h.t:1e30f;float tf=(b.d.y<-1e-5f&&b.o.y>0)?-b.o.y/b.d.y:1e30f;
         if(b.rough&&S.lit>0){float te;if(hitSph(b.o,b.d,S.bulb,S.rb,te)&&te<std::min(th,tf)+.004f){V k=S.bulb-b.o;float s2=S.rb*S.rb/dot(k,k);float pl=1/(2*PI*(1-sqrtf(std::max(0.f,1-s2))));float w=b.pdf*b.pdf/(b.pdf*b.pdf+pl*pl);out+=clampL(b.be*V(1.f,.72f,.45f)*(LEB*S.lit*w),7.f);break;}}
-        if(tf<th){if(b.dep||b.rough){V L=cards(S,b.o,b.d,tf);if(maxc(L)>.02f){out+=clampL(b.be*L,b.rough?9.f:30.f);if(b.main&&maxc(al)==0)al=V(.5f);break;}}if(b.sp){b.be=b.be*V(1/sw_.x,1/sw_.y,1/sw_.z);b.sp=false;}V P=b.o+b.d*tf;float rr=len(P-V(CC.x,0,CC.z));float fade=sstep(.28f,.95f,rr);V B0=bg(S,b.d);b.dist+=tf;
+        if(tf<th){if(b.dep||b.rough){V L=cards(S,b.o,b.d,tf,b.np);if(maxc(L)>.02f){out+=clampL(b.be*L,b.rough?9.f:30.f);if(b.main&&maxc(al)==0)al=V(.5f);break;}}if(b.sp){b.be=b.be*V(1/sw_.x,1/sw_.y,1/sw_.z);b.sp=false;}V P=b.o+b.d*tf;float rr=len(P-V(CC.x,0,CC.z));float fade=sstep(.28f,.95f,rr);V B0=bg(S,b.d);b.dist+=tf;
           V E=floorE(P)*(S.lit*(S.brass?95.f*3.4f:70.f*10.f));V kd(.040f,.039f,.038f);V Lf=E*kd/PI;out+=clampL(b.be*(Lf*(1-sstep(.45f,.84f,rr))+B0*fade),20.f);if(isFirst&&!gotN){no=V(0,1,0);al=V(.5f);gotN=true;}
-          if(b.rb>=2)break;float c=-b.d.y;float F=.035f+.75f*powf(1-c,5);b.be=b.be*(F*(1-fade)*1.6f);if(maxc(b.be)<.004f)break;float r1,r2;g.get(r1,r2);float ro=.055f;float ph=2*PI*r2,tt=ro*sqrtf(r1/(1-r1+1e-4f));V hn=norm(V(tt*cosf(ph),1,tt*sinf(ph)));V r=b.d-hn*(2*dot(b.d,hn));if(r.y<=1e-3f)break;b.o=P+V(0,3e-6f,0);b.d=norm(r);b.rb++;isFirst=false;b.main=false;continue;}
-        if(!hit){V L=b.dep==0&&!b.rough?bg(S,b.d):env(S,b.o,b.d);out+=clampL(b.be*L,b.rough?9.f:30.f);if(b.main&&maxc(al)==0)al=V(1)*.5f;break;}
+          if(b.rb>=2)break;float c=-b.d.y;float F=.035f+.75f*powf(1-c,5);b.be=b.be*(F*(1-fade)*1.6f);if(maxc(b.be)<.004f)break;float r1,r2;g.get(r1,r2);float ro=.055f;float ph=2*PI*r2,tt=ro*sqrtf(r1/(1-r1+1e-4f));V hn=norm(V(tt*cosf(ph),1,tt*sinf(ph)));V r=b.d-hn*(2*dot(b.d,hn));if(r.y<=1e-3f)break;b.o=P+V(0,3e-6f,0);b.d=norm(r);b.np=0;b.rb++;isFirst=false;b.main=false;continue;}
+        if(!hit){V L=b.dep==0&&!b.rough?bg(S,b.d):env(S,b.o,b.d,b.np);out+=clampL(b.be*L,b.rough?9.f:30.f);if(b.main&&maxc(al)==0)al=V(1)*.5f;break;}
         SP s;surf(h,b.o,b.d,s);b.dist+=h.t;if(isFirst&&!gotN&&b.dep==0){no=s.N;gotN=true;}
         if(b.in&&s.mat!=GLASS)b.be=b.be*V(expf(-h.t*1.5f),expf(-h.t*1.0f),expf(-h.t*1.2f));
         if(s.mat==CORE){V L=core(S,s.tt);float c=fabsf(dot(b.d,s.N));L=L*(.55f+.45f*c)+V(.004f);if(b.main&&maxc(al)==0)al=V(std::min(1.f,maxc(L)));out+=clampL(b.be*L,b.rough?6.f:40.f);break;}
@@ -75,10 +75,12 @@ struct World{Lamp A;V bal{1,1,1};vector<V>ca;std::string key;
         // metal, rubber, enamel, cloth. colour split only matters along clean glass paths
         if(b.sp){b.be=b.be*V(1/sw_.x,1/sw_.y,1/sw_.z);b.sp=false;}
         V wo=-b.d;if(dot(s.N,wo)<0&&dot(s.ng,wo)<0){s.N=-s.N;s.ng=-s.ng;}else if(dot(s.ng,wo)<0)s.ng=-s.ng;
-        Surf q;q.N=s.N;q.T=s.T;V LP=local(h,s.P);shadeSurf(s.mat,LP,s.s,s.tt,s.cr,b.dist*pixa,b.rb==0,q);if(dot(q.N,wo)<.02f)q.N=norm(q.N+wo*(.04f-dot(q.N,wo)));q.T=norm(q.T-q.N*dot(q.T,q.N));if(q.metal)q.f0=q.f0*V(1.06f,.885f,.71f);
+        Surf q;q.N=s.N;q.T=s.T;V LP=local(h,s.P);shadeSurf(s.mat,LP,s.s,s.tt,s.cr,b.dist*pixa*(S.brass?2.6f:1.f),b.rb==0,q); /* from afar the brushing melts into a satin sheen */ if(dot(q.N,wo)<.02f)q.N=norm(q.N+wo*(.04f-dot(q.N,wo)));q.T=norm(q.T-q.N*dot(q.T,q.N));if(q.metal)q.f0=q.f0*V(1.06f,.885f,.71f);
         if(b.main&&maxc(al)==0)al=q.metal?q.f0:q.kd;float hold=s.mat==ENAMEL&&b.rb==0?.055f:1;BR R;R.init(q,wo);V O=s.P+s.ng*4e-6f;V fd,fs;float r1,r2;
         if(S.lit>0){g.get(r1,r2);V k=S.bulb-s.P;float dd=len(k);float s2=S.rb*S.rb/(dd*dd);if(s2<.95f){float cm=sqrtf(1-s2),cth=1-r1*(1-cm),sth=sqrtf(std::max(0.f,1-cth*cth));M f=alongY(V(0),k/dd,V(.3f,.2f,.9f));V wi=f.c0*(sth*cosf(2*PI*r2))+f.c2*(sth*sinf(2*PI*r2))+f.c1*cth;float tb;if(dot(wi,s.ng)>0&&hitSph(s.P,wi,S.bulb,S.rb,tb)){float pb=R.eval(wi,fd,fs);if(pb>0){float vv=vis(S,O,wi,tb*.998f);if(vv>0){float pl=1/(2*PI*(1-cm));float w=pl*pl/(pl*pl+pb*pb);out+=clampL(b.be*(fd+fs)*V(1.f,.72f,.45f)*(LEB*S.lit*vv*w/pl*hold),b.rb?4.f:16.f);}}}}}
-        if(b.rb>=2)break;float r3=g.g1();g.get(r1,r2);V wi=R.sample(r1,r2,r3);if(dot(wi,s.ng)<=0||dot(wi,q.N)<=0)break;float pb=R.eval(wi,fd,fs);if(pb<1e-7f)break;b.be=b.be*(fd+fs)*(hold/pb);if(maxc(b.be)<.003f)break;b.o=O;b.d=wi;b.rough=true;b.pdf=pb;b.rb++;b.main=false;b.in=false;isFirst=false;
+        b.np=0;bool aim=S.brass&&b.rb==0;
+        if(aim)for(auto&r:S.li){g.get(r1,r2);float x=2*r1-1,y=2*r2-1;V k=r.c+r.u*x+r.v*y-s.P;float d2=dot(k,k),dd=sqrtf(d2);V wi=k/dd;float cl=-dot(wi,r.n);if(cl<=1e-4f||dot(wi,s.ng)<=0||(wi.y<0&&s.P.y+wi.y*dd<0))continue;float pb=R.eval(wi,fd,fs);if(pb<=0)continue;float pl=d2/(cl*4*len(r.u)*len(r.v));float w=pl*pl/(pl*pl+pb*pb);V L=r.L*(w/pl*sstep(1,1-r.soft,fabsf(x))*sstep(1,1-r.soft*.6f,fabsf(y))*hold);V c=b.be*(fd+fs)*L;if(maxc(c)<1e-5f)continue;c=c*vis(S,O,wi,dd*.999f);out+=clampL(c,20.f);}
+        if(b.rb>=2)break;float r3=g.g1();g.get(r1,r2);V wi=R.sample(r1,r2,r3);if(dot(wi,s.ng)<=0||dot(wi,q.N)<=0)break;float pb=R.eval(wi,fd,fs);if(pb<1e-7f)break;b.be=b.be*(fd+fs)*(hold/pb);if(maxc(b.be)<.003f)break;b.o=O;b.d=wi;b.rough=true;b.pdf=pb;b.np=aim?pb:0;b.rb++;b.main=false;b.in=false;isFirst=false;
       }}
     }
 };
@@ -89,12 +91,12 @@ int main(int c,char**v){std::string dir=v[1];int w=atoi(v[2]),h=atoi(v[3]),spp=a
   for(int f=f0;f<f1;f+=step){char nm[300];snprintf(nm,300,"%s/%04d.bin",dir.c_str(),f);if(!getenv("FORCE"))if(FILE*q=fopen(nm,"rb")){fseek(q,0,SEEK_END);long s=ftell(q);fclose(q);if(s==(long)N*6)continue;}
     double t0=omp_get_wtime();int nb=blurSteps(f);std::fill(I.begin(),I.end(),V(0));std::fill(AL.begin(),AL.end(),V(0));std::fill(NO.begin(),NO.end(),V(0));vector<float>cnt(N,0);double tp=0;
     for(int sb=0;sb<nb;sb++){State S=stage(W,(f+(nb>1?(sb+.5f)/nb*.5f:0.f))/FPS,(float)w/h);double ta=omp_get_wtime();if(S.lit>0){std::string k=photonKey(S,W);if(k!=W.key){W.photons(S,(size_t)((k[0]=='s'?14000000:2600000/nb)*(getenv("PH")?atof(getenv("PH")):1.)),4242u);W.key=k;}}else{W.ca.clear();W.key="";}tp+=omp_get_wtime()-ta;
-      float pixa=2*tanf(S.cam.fov*PI/360)/h;int n=std::max(4,spp/nb);
+      float pixa=2*tanf(S.cam.fov*PI/360)/h;int n=std::max(4,(S.brass?spp*3:spp)/nb);
       {V m(0);for(int s2=0;s2<nb;s2++)for(int k=0;k<n;k++)m+=World::spec((k+(s2+.5f)/nb)/n);m=m/(float)(n*nb);W.bal=V(1/m.x,1/m.y,1/m.z);}   // samples add up to exactly white
       #pragma omp parallel for schedule(dynamic,1) collapse(2)
-      for(int by=0;by<(h+15)/16;by++)for(int bx=0;bx<(w+15)/16;bx++)for(int y=by*16;y<std::min(h,by*16+16);y++)for(int x=bx*16;x<std::min(w,bx*16+16);x++){size_t p=(size_t)y*w+x;V a(0),b(0),cc(0);int k=0;uint32_t sd=hc(hc(x,y),f*64+sb);
-        for(;k<n;k++){Rng g{(uint32_t)k,sd};float r1,r2,r3,r4;g.get(r1,r2);g.get(r3,r4);r1=r1<.5f?sqrtf(2*r1)*.75f-.25f:1.25f-.75f*sqrtf(2-2*r1);r2=r2<.5f?sqrtf(2*r2)*.75f-.25f:1.25f-.75f*sqrtf(2-2*r2);V o,d;Tracer::lens(S.cam,w,h,x+r1,y+r2,r3,r4,o,d);float lam=((((k*7)%n)+(sb+.5f)/nb)/n);V L,al,no;W.path(S,o,d,g,lam,pixa,L,al,no);if(!(L.x+L.y+L.z<1e6f))L=V(0);a+=L;b+=al;cc+=no;if(k==3&&cc.x==0&&cc.y==0&&cc.z==0){k++;break;}}
-        I[p]+=a/k;AL[p]+=b/k;NO[p]+=cc/k;}}
+      for(int by=0;by<(h+15)/16;by++)for(int bx=0;bx<(w+15)/16;bx++)for(int y=by*16;y<std::min(h,by*16+16);y++)for(int x=bx*16;x<std::min(w,bx*16+16);x++){size_t p=(size_t)y*w+x;V a(0),b(0),cc(0);int k=0;float ws=0;uint32_t sd=hc(hc(x,y),f*64+sb);
+        for(;k<n;k++){Rng g{(uint32_t)k,sd};float r1,r2,r3,r4;g.get(r1,r2);g.get(r3,r4);r1=r1<.5f?sqrtf(2*r1)*.75f-.25f:1.25f-.75f*sqrtf(2-2*r1);r2=r2<.5f?sqrtf(2*r2)*.75f-.25f:1.25f-.75f*sqrtf(2-2*r2);V o,d;Tracer::lens(S.cam,w,h,x+r1,y+r2,r3,r4,o,d);float lam=((((k*7)%n)+(sb+.5f)/nb)/n);V L,al,no;W.path(S,o,d,g,lam,pixa,L,al,no);if(!(L.x+L.y+L.z<1e6f))L=V(0);{float wt=S.brass?1/(1+.25f*maxc(L)):1.f;a+=L*wt;ws+=wt;}b+=al;cc+=no;if(k==(S.brass?11:3)&&cc.x==0&&cc.y==0&&cc.z==0){k++;break;}}
+        I[p]+=a/ws;AL[p]+=b/k;NO[p]+=cc/k;}}
     for(size_t i=0;i<N;i++){I[i]=I[i]/nb;AL[i]=AL[i]/nb;NO[i]=NO[i]/nb;}double t1=omp_get_wtime();
     OF fl=oidnNewFilter(dv,"RT");oidnSetSharedFilterImage(fl,"color",I.data(),3,w,h,0,0,0);oidnSetSharedFilterImage(fl,"albedo",AL.data(),3,w,h,0,0,0);oidnSetSharedFilterImage(fl,"normal",NO.data(),3,w,h,0,0,0);oidnSetSharedFilterImage(fl,"output",O.data(),3,w,h,0,0,0);oidnSetFilterBool(fl,"hdr",true);oidnCommitFilter(fl);oidnExecuteFilter(fl);const char*er=nullptr;if(oidnGetDeviceError(dv,&er)){fprintf(stderr,"oidn: %s\n",er);return 1;}oidnReleaseFilter(fl);
     vector<uint16_t>hv(N*3);for(size_t i=0;i<N;i++){alignas(16)uint16_t q[8];V p=O[i]*.97f+I[i]*.03f;_mm_store_si128((__m128i*)q,_mm_cvtps_ph(_mm_set_ps(0,p.z,p.y,p.x),0));memcpy(&hv[i*3],q,6);}

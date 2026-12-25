@@ -10,5 +10,6 @@ g++ $F "$HERE/src/comp.cpp" -o "$W/comp"
 cd "$W"
 python3 "$HERE/text.py"
 python3 "$HERE/sound.py" sound.wav
-./film frames 1080 1920 10 0 480          # 10 samples a pixel, then denoised. Finished frames are skipped, so it can be stopped and restarted
+./film frames 1080 1920 10 0 330          # samples a pixel, then denoised. Finished frames are skipped, so it can be stopped and restarted
+./film frames 1080 1920 12 330 480        # the brass lamp takes three times as many again
 sh "$HERE/finish.sh" "$W"
