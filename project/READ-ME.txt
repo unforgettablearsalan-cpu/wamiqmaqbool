@@ -1,0 +1,7 @@
+Desk lamp film: project files (for whoever edits it next)
+src/        the 3D scene, camera moves, lighting, renderer and finishing stage (C++)
+text.py     on-screen words. The line "The new desk lamp" is where the real product name goes
+sound.py    music and sound          page.py  notebook drawing          pano.py  city view
+Order: make a tmp and a text folder; run page.py, pano.py, text.py, sound.py;
+build src/film.cpp and src/comp.cpp with g++ -O3 -march=native -ffast-math -fopenmp -std=c++17;
+render with film, finish with comp, then encode with ffmpeg. A full render takes about 2.5 hours on 4 cores.
